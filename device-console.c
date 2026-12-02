@@ -68,6 +68,7 @@ static int ctrltx_next;
 
 static int port = -1; // the clipboard port's number, once named
 static int hostOpen; // the host end is connected
+static int hostOpenFor[MAXPORT + 1];
 
 static char ring[RINGLEN];
 static volatile uint32_t ringHead, ringTail; // head: next write, tail: next read
@@ -228,16 +229,22 @@ static void handleControl(struct ctrlrx *m, uint32_t len) {
 		ctrlSend(id, PORT_READY, 1);
 		break;
 	case PORT_NAME: {
+		// QEMU sends the name with its terminating NUL
 		size_t n = len > sizeof (struct control) ? len - sizeof (struct control) : 0;
+		if (n > sizeof m->name) n = sizeof m->name;
+		n = strnlen(m->name, n);
 		if (n == strlen(PORTNAME) && !memcmp(m->name, PORTNAME, n) &&
 				id >= 1 && id <= MAXPORT && port < 0) {
 			port = id;
+			hostOpen = hostOpenFor[id];
 			for (int i=0; i<NDATA; i++) dataQueue(i);
 			ctrlSend(id, PORT_OPEN, 1);
 		}
 		break;
 	}
 	case PORT_OPEN:
+		// may come before the port's name
+		if (id <= MAXPORT) hostOpenFor[id] = m->c.value != 0;
 		if ((int)id == port) {
 			hostOpen = m->c.value != 0;
 		}
