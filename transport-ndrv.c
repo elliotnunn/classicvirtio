@@ -224,9 +224,18 @@ static InterruptMemberNumber interrupt(InterruptSetMember ist, void *refCon, uin
 
 	if (flags & 3) {
 		return kIsrIsComplete;
-	} else {
-		return kIsrIsNotComplete;
 	}
+
+	// Not ours. On a machine whose PCI slots share an interrupt line
+	// (QEMU's mac99 has four for every slot), Mac OS gives each device on
+	// the line the same interrupt set member, so installing our handler
+	// replaced the one already there (USB, for instance): pass the
+	// interrupt on to it, or its device is never serviced and its level
+	// interrupt keeps firing for ever.
+	if (oldIntHandler != NULL) {
+		return oldIntHandler(ist, oldIntRefCon, intCount);
+	}
+	return kIsrIsNotComplete;
 }
 
 // Open Firmware and Mac OS have already assigned and mapped the BARs
