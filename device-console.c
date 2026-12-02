@@ -65,6 +65,8 @@ static char *datatx; static uint32_t datatx_p;
 static volatile uint32_t ctrlrx_len[NCTRL];
 static volatile uint32_t datarx_len[NDATA];
 static int ctrltx_next;
+static volatile uint32_t txLen;
+static volatile int txDone;
 
 static int port = -1; // the clipboard port's number, once named
 static int hostOpen; // the host end is connected
@@ -174,7 +176,12 @@ int DriverWrite(IOParam *pb) {
 	while (left > 0) {
 		long n = left > 4096 ? 4096 : left;
 		memcpy(datatx, buf + done, n);
-		QSend(txq(), 1, 0, (uint32_t []){datatx_p}, (uint32_t []){n}, NULL, true/*wait*/);
+		// A send's used length is 0 (the device writes nothing back), so
+		// QSend's own wait, which waits for a length, would never end:
+		// wait for the completion instead
+		txDone = 0;
+		QSend(txq(), 1, 0, (uint32_t []){datatx_p}, (uint32_t []){n}, &txLen, false);
+		while (!txDone) {}
 		done += n;
 		left -= n;
 	}
@@ -275,8 +282,10 @@ void DNotified(uint16_t q, volatile uint32_t *retlen) {
 			ringHead = next;
 		}
 		dataQueue(n);
+	} else if (port >= 0 && q == txq()) {
+		txDone = 1;
 	}
-	// sends need nothing
+	// control sends need nothing
 }
 
 void DConfigChange(void) {
