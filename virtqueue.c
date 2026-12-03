@@ -20,7 +20,7 @@
 #include "virtqueue.h"
 
 enum {
-	MAX_VQ = 2,
+	MAX_VQ = 8, // device-console.c uses 6; QNotified stops at the first unused one
 	MAX_RING = 256,
 };
 
